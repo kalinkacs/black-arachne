@@ -1,4 +1,4 @@
-"""Bounded, read-only file inventory and comparison with trusted SHA-256 indicators."""
+"""Bounded, read-only inventory and matching of trusted file indicators."""
 
 from contextlib import closing
 import errno
@@ -12,6 +12,8 @@ from .events import read_records
 
 CHUNK_SIZE = 65_536
 SKIP_ERRORS = {errno.ELOOP, errno.ENOENT, errno.ENOTDIR}
+MAX_SIGNATURES = 16
+MAX_LITERALS = 4
 
 
 def load_indicators(stream):
@@ -33,7 +35,34 @@ def load_indicators(stream):
     return indicators
 
 
-def check_file(directory, name, max_bytes):
+def load_signatures(stream):
+    signatures = {}
+    for row in read_records(stream):
+        if len(signatures) >= MAX_SIGNATURES:
+            raise ValueError(f"Provide at most {MAX_SIGNATURES} signatures")
+        if not isinstance(row, dict) or set(row) != {"label", "all_of"}:
+            raise ValueError("Each signature must contain label and all_of")
+        label, literals = row["label"], row["all_of"]
+        if not isinstance(label, str) or not label.strip() or len(label) > 200:
+            raise ValueError("Provide a 1–200 character signature label")
+        if label in signatures:
+            raise ValueError("Signature labels must be unique")
+        if not isinstance(literals, list) or not 2 <= len(literals) <= MAX_LITERALS:
+            raise ValueError(f"Each signature needs 2–{MAX_LITERALS} literals")
+        needles = []
+        for literal in literals:
+            if not isinstance(literal, str) or not re.fullmatch(r"(?:[a-fA-F0-9]{2}){4,256}", literal):
+                raise ValueError("Each signature literal must be 4–256 bytes in hexadecimal")
+            needles.append(bytes.fromhex(literal))
+        if len(set(needles)) != len(needles):
+            raise ValueError("Signature literals must be distinct")
+        signatures[label] = tuple(needles)
+    if not signatures:
+        raise ValueError("Signature file is empty")
+    return signatures
+
+
+def check_file(directory, name, max_bytes, literals=()):
     read = 0
     try:
         before = os.stat(name, dir_fd=directory, follow_symlinks=False)
@@ -47,10 +76,23 @@ def check_file(directory, name, max_bytes):
             if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
                 return "changed", 0, None
             digest = hashlib.sha256()
+            pending = set(literals)
+            overlap = max(map(len, literals), default=1) - 1
+            offsets = {}
+            tail = b""
             while read < max_bytes:
                 data = stream.read(min(CHUNK_SIZE, max_bytes - read))
                 if not data:
                     break
+                if pending:
+                    window = tail + data
+                    start = read - len(tail)
+                    for literal in tuple(pending):
+                        position = window.find(literal)
+                        if position >= 0:
+                            offsets[literal] = start + position
+                            pending.remove(literal)
+                    tail = window[-overlap:]
                 read += len(data)
                 digest.update(data)
             after = os.fstat(stream.fileno())
@@ -58,7 +100,13 @@ def check_file(directory, name, max_bytes):
                 opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns
             ):
                 return "changed", read, None
-            return "scanned", read, {"sha256": digest.hexdigest(), "mode": stat.S_IMODE(after.st_mode), "kind": stat.S_IFREG}
+            current = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            if (current.st_dev, current.st_ino, current.st_ctime_ns) != (after.st_dev, after.st_ino, after.st_ctime_ns):
+                return "changed", read, None
+            snapshot = {"sha256": digest.hexdigest(), "mode": stat.S_IMODE(after.st_mode), "kind": stat.S_IFREG}
+            if literals:
+                snapshot["offsets"] = offsets
+            return "scanned", read, snapshot
     except OSError as error:
         return ("changed" if error.errno in SKIP_ERRORS else "unreadable"), read, None
 
@@ -68,7 +116,7 @@ FILE_LIMITS = {"max_files": 1000, "max_bytes": 32 * 1024 * 1024, "total_bytes": 
 
 
 def inventory(root, *, max_files=FILE_LIMITS["max_files"], max_bytes=FILE_LIMITS["max_bytes"],
-              total_bytes=FILE_LIMITS["total_bytes"], include_linked_dirs=True):
+              total_bytes=FILE_LIMITS["total_bytes"], include_linked_dirs=True, literals=()):
     if min(max_files, max_bytes, total_bytes) < 1:
         raise ValueError("Scanner limits must be positive")
     root = Path(root).absolute()
@@ -108,7 +156,7 @@ def inventory(root, *, max_files=FILE_LIMITS["max_files"], max_bytes=FILE_LIMITS
                 if sum(counts.values()) >= max_files or remaining <= 0:
                     report["limit_reached"] = True
                     break
-                status, read, snapshot = check_file(fd, name, min(max_bytes, remaining))
+                status, read, snapshot = check_file(fd, name, min(max_bytes, remaining), literals)
                 counts[status] += 1
                 report["bytes_read"] += read
                 if snapshot is not None:
@@ -122,11 +170,24 @@ def inventory(root, *, max_files=FILE_LIMITS["max_files"], max_bytes=FILE_LIMITS
     return report, entries
 
 
-def scan(root, indicators, *, max_files=FILE_LIMITS["max_files"], max_bytes=FILE_LIMITS["max_bytes"],
-         total_bytes=FILE_LIMITS["total_bytes"]):
+def scan(root, indicators, *, signatures=None, max_files=FILE_LIMITS["max_files"],
+         max_bytes=FILE_LIMITS["max_bytes"], total_bytes=FILE_LIMITS["total_bytes"]):
+    signatures = signatures or {}
+    literals = {literal for needles in signatures.values() for literal in needles}
     report, entries = inventory(root, max_files=max_files, max_bytes=max_bytes,
-                                total_bytes=total_bytes, include_linked_dirs=False)
-    return {**report, "matched": [
+                                total_bytes=total_bytes, include_linked_dirs=False, literals=literals)
+    matched = [
         {"path": path, "sha256": entry["sha256"], "label": indicators[entry["sha256"]]}
         for path, entry in entries.items() if entry["sha256"] in indicators
-    ]}
+    ]
+    signature_matches = []
+    for path, entry in entries.items():
+        offsets = entry.get("offsets", {})
+        for label, needles in signatures.items():
+            if all(literal in offsets for literal in needles):
+                signature_matches.append({"path": path, "sha256": entry["sha256"], "label": label,
+                                          "offsets": [offsets[literal] for literal in needles]})
+    complete = not report["limit_reached"] and not any(
+        report["counts"][status] for status in ("too_large", "unreadable", "changed")
+    )
+    return {**report, "matched": matched, "signature_matches": signature_matches, "complete": complete}
