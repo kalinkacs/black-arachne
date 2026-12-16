@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from . import __version__
 from .evaluation import evaluate
 from .events import Event, NativeJournalCoverage, from_journal, read_records
-from .files import FILE_LIMITS, load_indicators, scan
+from .files import FILE_LIMITS, load_indicators, load_signatures, scan
 from .integrity import baseline_catalog, establish, observe, recent_findings, scheduled_checks
 from .lab import run_lab
 from .mimicry import mimic
@@ -102,9 +102,11 @@ def parser():
     model_options(signals)
     trial = commands.add_parser("trial", help="Run the packaged perspective comparison and save its dossiers")
     model_options(trial)
-    scanner = commands.add_parser("scan-files", help="Compare local file hashes with trusted SHA-256 indicators")
+    scanner = commands.add_parser("scan-files", help="Scan local files with trusted hashes and byte signatures")
     scanner.add_argument("directory")
-    scanner.add_argument("--indicators", required=True)
+    scanner.add_argument("--indicators", help="Trusted SHA-256 indicators in JSONL format")
+    scanner.add_argument("--signatures", help="Trusted byte signatures in JSONL format")
+    scanner.add_argument("--require-complete", action="store_true", help="Exit with code 3 if coverage is incomplete")
     scanner.add_argument("--max-files", type=positive_int, default=1000)
     scanner.add_argument("--max-file-mib", type=positive_int, default=32)
     scanner.add_argument("--max-total-mib", type=positive_int, default=256)
@@ -140,12 +142,22 @@ def main(argv=None):
                     print(json.dumps(sign_record(key, options.anchor, Event.parse(record))))
             return 0
         if options.command == "scan-files":
-            with open(options.indicators, encoding="utf-8") as stream:
-                indicators = load_indicators(stream)
-            result = scan(options.directory, indicators, max_files=options.max_files,
+            if not (options.indicators or options.signatures):
+                raise ValueError("Provide --indicators, --signatures, or both")
+            indicators = {}
+            signatures = {}
+            if options.indicators:
+                with open(options.indicators, encoding="utf-8") as stream:
+                    indicators = load_indicators(stream)
+            if options.signatures:
+                with open(options.signatures, encoding="utf-8") as stream:
+                    signatures = load_signatures(stream)
+            result = scan(options.directory, indicators, signatures=signatures, max_files=options.max_files,
                           max_bytes=options.max_file_mib * 1024**2, total_bytes=options.max_total_mib * 1024**2)
             print(json.dumps(result, indent=2, ensure_ascii=False))
-            return 2 if result["matched"] else 0
+            if result["matched"] or result["signature_matches"]:
+                return 2
+            return 3 if options.require_complete and not result["complete"] else 0
         if options.command == "integrity-baseline":
             limits = {"max_files": options.max_files, "max_bytes": options.max_file_mib * 1024**2,
                       "total_bytes": options.max_total_mib * 1024**2}
