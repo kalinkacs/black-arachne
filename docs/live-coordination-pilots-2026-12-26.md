@@ -67,3 +67,23 @@ Observation: two surviving participants nominated C, C independently volunteered
 ## Conclusion
 
 Both groups changed decisions when updated observation sets became available. The first preserved its coordinator; the second adopted interim coordination after the initial coordinator became unavailable. These are qualitative pilot observations of model behavior, not a claim that the architecture is better than a single model or that its mechanisms are uniquely novel. A single fully informed model may solve the same tasks equally well or faster. A subsequent comparison would need independently selected scenarios and matched evidence access, communication and model-call budgets. No operational cybersecurity, external system interaction or autonomous deployment was performed.
+
+
+## Follow-up: fully informed single-model comparison
+
+Two fresh independent model sessions each received the same substantive observation sets as one of the two groups at the group-wide evidence-sharing checkpoints. Each got the initial shared observations, returned an answer, and then received the complete updated observations. There were no tools or access to the group responses. Neither session was told the expected answers. These are live model outputs, not replayed deterministic results. The comparison was performed after the two original pilots, not preregistered.
+
+| Scenario | First shared checkpoint, group / single | Updated checkpoint, group / single | Group final responses | Single final responses |
+|---|---|---|---:|---:|
+| Museum crate | B / B | A / A | 16 | 2 |
+| Library exhibit | West / West | North / North | 14 | 2 |
+
+Single-model responses:
+- Museum initial: B, citing C0 and B0 and treating the earlier informal observation as superseded.
+- Museum update: A, citing C2 and B2; requested a final closure check.
+- Library initial: West, citing A0, B0, C0, D0; East authorization revoked and West capacity sufficient.
+- Library update: North, citing B0, C0, N2, D2; capacity 45 satisfies 40 visitors.
+
+Both singleton sessions reached both evidence-based choices, matching the collectives at all four shared-evidence checkpoints. The groups used 30 final model responses combined; the singletons used four. This count is not a token, cost or latency measurement.
+
+**Interpretation:** these two examples establish no accuracy advantage for distributed coordination once a single model has complete shared evidence. The singletons received aggregated evidence directly, whereas group participants first received partial observations. This is intentionally a fully informed comparator, not an equal-compute, matched-transport or participant-failure benchmark. An absent single model was not simulated, and a separate fixed-leader comparator was not run. The observations about dissent and voluntary succession therefore remain qualitative. Do not mistake more conversation turns or a leader election for improved task outcome. Any claim of collective benefit must be tested under comparable evidence access and explicit cost and failure assumptions.
