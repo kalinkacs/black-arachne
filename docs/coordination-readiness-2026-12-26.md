@@ -29,3 +29,22 @@ Established: the limited published sensors operated on actual harmless files; mo
 Not established: malware detection or prevention performance, end-to-end autonomous operation, real-time performance against a live incident, generalizability, superiority to an independently informed single-model comparator, or novelty relative to existing commercial products. The earlier single-model comparator matched the correct group decisions on both neutral scenarios when given all shared evidence. These observations must not be interpreted as a security certification.
 
 For an independent professional evaluation, the product and its boundaries need to be documented, the actual deployed build and inputs identified, and read-only results assessed against independently selected and labelled cases with false positives, missed cases, latency, cost and coverage recorded. The evaluator should be able to reject unsupported claims and reproduce the results. Testing must be within explicitly authorized professional scope.
+
+
+## Standardized safe control and six-participant review
+
+The current published scanner was also tested with the official harmless [EICAR test reference](https://www.eicar.org/download-anti-malware-testfile/) and a plain-text control in a dedicated temporary directory. The scanner completed two ordinary files with no reported errors and detected exactly the EICAR reference, which had been deliberately included in the supplied indicator list. The file was treated as data and not executed.
+
+Five live model contexts received separate parts of the actual scanner report, reference identity, test authorization, completeness metadata, and operator context. After the peer messages were exchanged, all five classified the event as an authorized scanner test, not a confirmed infection. They did not classify the ordinary text file as a confirmed threat, and did not imply universal safety.
+
+A sixth model was assigned a standing evidence-review responsibility and challenged expansion of this result into a general detection claim. All five accepted the review. The [AMTSO discussion of test-file limitations](https://www.amtso.org/wp-content/uploads/2018/05/AMTSO-Use-and-Misuse-of-Test-Files-in-Anti-Malware-Testing-FINAL.pdf) likewise distinguishes an installation/control check from an effectiveness test. The scanner-to-model handoff in this exercise was manual and facilitated; there was no automatic integration or live infection.
+
+## Historical report review with six model contexts
+
+Source: UK's National Audit Office, [Investigation: WannaCry cyber attack and the NHS](https://www.nao.org.uk/reports/investigation-wannacry-cyber%20attack-and-the-nhs/), detailed report summary and figure 1, as well as its public web overview. The facilitator relayed short paraphrases of publicly reported aggregate observations, not raw endpoint telemetry or the malware.
+
+The group separated reported infection, service disruption without infection, and network contacts without confirmed infection. The detailed report lists 34 infected hospital organizations, 46 disrupted without infection, and 21 observed contacts without lockout; a public overview uses different hospital totals (37 and 81, rather than the detailed 34 and at least 80). The detailed report mentions three reclassifications; the participants did not claim this also explained the difference of one in the affected totals. The group recognized that contact evidence was insufficient to establish infection.
+
+The sixth reviewer further corrected a wording overclaim: adding 34 hospital and 603 other healthcare organizations yields 637 organizations classified as infected by the official report, not 637 infections independently verified by these model sessions. The models had no primary patient, endpoint or event records and did not inspect a live system. This is a useful test of source reconciliation and evidence quality, not a detector benchmark.
+
+**Current result:** working narrow indicator and integrity functions, five-model facilitated decision-making, and a sixth independent evidence reviewer demonstrated in separate sessions. Fully automated integration, independent detection of actual malware, performance against live threats, and superiority to a commercial endpoint-security product remain unverified.
